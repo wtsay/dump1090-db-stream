@@ -95,12 +95,24 @@ def commit_data(conn, data, datestamp, args):
     keys = ['message_type', 'transmission_type', 'session_id', 'aircraft_id',
             'hex_ident', 'flight_id', 'generated_date', 'generated_time', 'logged_date',
             'logged_time', 'callsign', 'altitude', 'ground_speed', 'track', 'lat', 'lon',
-            'vertical_rate', 'squawk', 'alert', 'emergency', 'spi', 'is_on_ground', 'parsed_time']
+            'vertical_rate', 'squawk', 'alert', 'emergency', 'spi', 'is_on_ground']
+    pg_keys = ['message_type', 'transmission_type', 'session_id', 'aircraft_id',
+            'hex_ident', 'flight_id', 'generated_time', 'logged_time',
+            'callsign', 'altitude', 'ground_speed', 'track', 'vertical_rate',
+            'squawk', 'alert', 'emergency', 'spi', 'is_on_ground']
     insert_str = cur.mogrify(sql.SQL("insert into {} ({}) values ({})").format(
         sql.Identifier(dbtable),
         sql.SQL(', ').join(map(sql.Identifier, keys)),
         sql.SQL(', ').join(map(sql.Placeholder, keys))))
+    insert_str_location = cur.mogrify(sql.SQL("insert into {} ({}) values ({}, public.ST_GeomFromText('POINT({} {})'::text, 4326))").format(
+        sql.Identifier(dbtable),
+        sql.SQL(', ').join(map(sql.Identifier, pg_keys + ['geom',])),
+        sql.SQL(', ').join(map(sql.Placeholder, pg_keys)),
+        sql.Placeholder('lon'), sql.Placeholder('lat')
+    ))
+    tz_offset = datetime.datetime.now().astimezone().strftime('%z')
     records = []
+    records_location = []
     for d in data:
         d = d.strip("\r")
         line = d.split(",")
@@ -109,12 +121,21 @@ def commit_data(conn, data, datestamp, args):
             if args.verbose:
                 print(line)
             data_dict = dict(zip(keys, line))
+            pg_data_dict = dict([(_pg_key, None) for _pg_key in pg_keys])
             for key, value in data_dict.items():
-                if value == '':
-                    data_dict[key] = None
-            records.append(data_dict)
+                if value != '' and key in pg_data_dict:
+                    pg_data_dict[key] = value
+            pg_data_dict['generated_time'] = data_dict['generated_date'] + ' ' + data_dict['generated_time']
+            pg_data_dict['logged_time'] = data_dict['logged_date'] + ' ' + data_dict['logged_time'] + tz_offset
+            if data_dict['lon'] == '':
+                records.append(pg_data_dict)
+            else:
+                pg_data_dict['lon'] = float(data_dict['lon'])
+                pg_data_dict['lat'] = float(data_dict['lat'])
+                records_location.append(pg_data_dict)
     try:
         extras.execute_batch(cur, insert_str, records)
+        extras.execute_batch(cur, insert_str_location, records_location)
         conn.commit()
         return None
     except psycopg2.errors.lookup("22P02") as e:

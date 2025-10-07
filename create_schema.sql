@@ -51,28 +51,24 @@ SET default_with_oids = false;
 
 CREATE TABLE IF NOT EXISTS adsb.adsb_messages (
     message_type text,
-    transmission_type integer NOT NULL,
+    transmission_type smallint NOT NULL,
     session_id text,
     aircraft_id text,
     hex_ident text NOT NULL,
     flight_id text,
-    generated_date date NOT NULL,
-    generated_time text NOT NULL,
-    logged_date date,
-    logged_time text,
+    generated_time timestamp with time zone,
+    logged_time timestamp with time zone,
     callsign text,
     altitude integer,
     ground_speed integer,
     track integer,
-    lat real,
-    lon real,
     vertical_rate real,
     squawk text,
     alert integer,
     emergency integer,
     spi integer,
     is_on_ground integer,
-    parsed_time timestamp with time zone NOT NULL
+    geom geometry(Point, 4326)
 )
 WITH (autovacuum_vacuum_scale_factor='0.0', autovacuum_analyze_scale_factor='0.0', autovacuum_analyze_threshold='5000', autovacuum_vacuum_threshold='5000');
 
@@ -139,7 +135,7 @@ ALTER TABLE ONLY adsb.adsb_messages
 --
 
 CREATE INDEX idx_adsb_time ON adsb.adsb_messages USING brin (parsed_time);
-
+CREATE INDEX gidx_adsb_geom ON adsb.adsb_messages USING GIST(geom);
 
 -- Completed on 2022-02-08 14:19:44 UTC
 
