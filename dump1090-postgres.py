@@ -9,7 +9,7 @@ import os
 import argparse
 import time
 import psycopg2
-from psycopg2 import sql
+from psycopg2 import sql, extras
 
 # Dump1090
 dumphost = os.environ.get('DUMP1090HOST')
@@ -96,6 +96,11 @@ def commit_data(conn, data, datestamp, args):
             'hex_ident', 'flight_id', 'generated_date', 'generated_time', 'logged_date',
             'logged_time', 'callsign', 'altitude', 'ground_speed', 'track', 'lat', 'lon',
             'vertical_rate', 'squawk', 'alert', 'emergency', 'spi', 'is_on_ground', 'parsed_time']
+    insert_str = cur.mogrify(sql.SQL("insert into {} ({}) values ({})").format(
+        sql.Identifier(dbtable),
+        sql.SQL(', ').join(map(sql.Identifier, keys)),
+        sql.SQL(', ').join(map(sql.Placeholder, keys))))
+    records = []
     for d in data:
         d = d.strip("\r")
         line = d.split(",")
@@ -107,27 +112,24 @@ def commit_data(conn, data, datestamp, args):
             for key, value in data_dict.items():
                 if value == '':
                     data_dict[key] = None
-            insert_str = sql.SQL("insert into {} ({}) values ({})").format(
-                sql.Identifier(dbtable),
-                sql.SQL(', ').join(map(sql.Identifier, keys)),
-                sql.SQL(', ').join(map(sql.Placeholder, keys)))
-            try:
-                cur.execute(insert_str, data_dict)
-                conn.commit()
-                return None
-            except psycopg2.errors.lookup("22P02") as e:
-                # Sometimes we get bad data in the correct number
-                # Just roll it back, forget about it, and keep going.
-                print(e.pgcode)
-                print(e.pgerror)
-                conn.rollback()
-            except psycopg2.Error as e:
-                print(e.pgcode)
-                print(e.pgerror)
-                return sys.exit()
-            except Exception as e:
-                print("Issue detected: ", e)
-                return None
+            records.append(data_dict)
+    try:
+        extras.execute_batch(cur, insert_str, records)
+        conn.commit()
+        return None
+    except psycopg2.errors.lookup("22P02") as e:
+        # Sometimes we get bad data in the correct number
+        # Just roll it back, forget about it, and keep going.
+        print(e.pgcode)
+        print(e.pgerror)
+        conn.rollback()
+    except psycopg2.Error as e:
+        print(e.pgcode)
+        print(e.pgerror)
+        return sys.exit()
+    except Exception as e:
+        print("Issue detected: ", e)
+        return None
     return None
 
 
