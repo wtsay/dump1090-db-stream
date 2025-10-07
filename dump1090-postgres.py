@@ -102,8 +102,8 @@ def commit_data(conn, data, datestamp, args):
             'squawk', 'alert', 'emergency', 'spi', 'is_on_ground']
     insert_str = cur.mogrify(sql.SQL("insert into {} ({}) values ({})").format(
         sql.Identifier(dbtable),
-        sql.SQL(', ').join(map(sql.Identifier, keys)),
-        sql.SQL(', ').join(map(sql.Placeholder, keys))))
+        sql.SQL(', ').join(map(sql.Identifier, pg_keys)),
+        sql.SQL(', ').join(map(sql.Placeholder, pg_keys))))
     insert_str_location = cur.mogrify(sql.SQL("insert into {} ({}) values ({}, public.ST_GeomFromText('POINT({} {})'::text, 4326))").format(
         sql.Identifier(dbtable),
         sql.SQL(', ').join(map(sql.Identifier, pg_keys + ['geom',])),
